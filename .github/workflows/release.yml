@@ -60,13 +60,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Generated translations are outdated' }
       - name: Static analysis
         run: flutter analyze --no-pub
-      - name: Unit tests
+      - name: Unit and GitHub dialog tests
         timeout-minutes: 20
         run: |
           ./test/release_metadata_test.ps1
           ./test/release_download_test.ps1
           ./test/release_antivirus_test.ps1
           ./test/run-unit-tests.ps1
+          flutter test --no-pub test/github_dialog_test.dart --reporter expanded
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub dialog tests failed' }
       - name: Build Windows x64
         run: flutter build windows --release --no-pub --no-tree-shake-icons
       - name: Native window focus unit tests

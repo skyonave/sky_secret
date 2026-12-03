@@ -409,7 +409,7 @@ class VaultPanelState extends State<VaultPanel> {
           switch (method) {
             case 'state':
               break;
-            case 'connect':
+            case 'connectToken':
               final data = value as Map;
               await backup.connectToken(
                 data['token'] as String,

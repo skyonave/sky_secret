@@ -50,6 +50,8 @@ class _GitHubDialogState extends State<GitHubDialog> {
   );
   late final _backup = GitHubSettingsController(local: widget.backup, action: widget.action, initial: widget.initial);
   final _token = TextEditingController();
+  final _tokenFocus = FocusNode();
+  final _statusKey = GlobalKey();
   late final _repository = TextEditingController(
     text: _backup.repositoryAddress,
   );
@@ -78,6 +80,7 @@ class _GitHubDialogState extends State<GitHubDialog> {
     _backup.cancelConnection();
     _token.clear();
     _token.dispose();
+    _tokenFocus.dispose();
     _backup.dispose();
     _repository.dispose();
     super.dispose();
@@ -95,15 +98,29 @@ class _GitHubDialogState extends State<GitHubDialog> {
 
   Future<void> _connect() async {
     final token = _token.text;
+    _tokenFocus.unfocus();
     _token.clear();
     await _backup.connectToken(
       token,
       _repository.text,
       initializeRepository: _initializeRepository,
     );
-    if (mounted && _backup.problem == null) {
-      setState(() => _editConnection = false);
-    }
+    if (!mounted) return;
+    if (_backup.problem == null) setState(() => _editConnection = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final statusContext = _statusKey.currentContext;
+      if (mounted && statusContext != null) unawaited(Scrollable.ensureVisible(statusContext));
+    });
+  }
+
+  void _replaceToken() {
+    setState(() => _editConnection = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_editConnection) return;
+      _tokenFocus.requestFocus();
+      final tokenContext = _tokenFocus.context;
+      if (tokenContext != null) unawaited(Scrollable.ensureVisible(tokenContext, alignment: 0.5));
+    });
   }
 
   Future<void> _restore(RemoteVault vault) async {
@@ -181,6 +198,7 @@ class _GitHubDialogState extends State<GitHubDialog> {
               children: [
                 Text(
                   GitHubLabels.statusValue(backup.status),
+                  key: _statusKey,
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 10),
@@ -294,6 +312,7 @@ class _GitHubDialogState extends State<GitHubDialog> {
                       enableIMEPersonalizedLearning: false,
 
                       controller: _token,
+                      focusNode: _tokenFocus,
                       enabled: !disabled,
                       obscureText: true,
                       decoration: _fieldDecoration(t.githubToken),
@@ -355,7 +374,7 @@ class _GitHubDialogState extends State<GitHubDialog> {
                   FilledButton(
                     style: _buttonStyle,
                     onPressed: disabled || !_restrictedToken ? null : _connect,
-                    child: Text(t.githubConnect, textAlign: TextAlign.center),
+                    child: Text(backup.busy ? t.githubWorking : t.githubConnect, textAlign: TextAlign.center),
                   ),
                   const SizedBox(height: 20),
                 ],
@@ -503,11 +522,7 @@ class _GitHubDialogState extends State<GitHubDialog> {
                   const SizedBox(height: 12),
                   TextButton(
                     style: _buttonStyle,
-                    onPressed: disabled
-                        ? null
-                        : () => setState(
-                            () => _editConnection = !_editConnection,
-                          ),
+                    onPressed: disabled ? null : _replaceToken,
                     child: Text(
                       t.githubReplaceToken,
                       textAlign: TextAlign.center,

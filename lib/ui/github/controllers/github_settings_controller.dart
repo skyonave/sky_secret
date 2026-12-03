@@ -81,7 +81,7 @@ class GitHubSettingsController extends ChangeNotifier {
       await local!.connectToken(token, repository, initializeRepository: initializeRepository);
       return;
     }
-    await _request('connect', {'token': token, 'repository': repository, 'initialize': initializeRepository});
+    await _request('connectToken', {'token': token, 'repository': repository, 'initialize': initializeRepository});
   }
 
   void cancelConnection() {

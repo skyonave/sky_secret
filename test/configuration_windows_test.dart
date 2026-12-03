@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:skysecret/core/desktop/configuration/controllers/configuration_windows.dart';
 import 'package:skysecret/core/os/windows/window/window_privacy.dart';
+import 'package:skysecret/ui/github/controllers/github_settings_controller.dart';
 
 class Transport {
   static const windows = MethodChannel('mixin.one/desktop_multi_window');
@@ -123,6 +124,59 @@ void main() {
     expect(await ConfigurationWindows.open(kind: 'name', locale: 'en', isValid: () => false), isNull);
     expect(transport.events, isEmpty);
   });
+
+  for (final problem in <String?>[null, 'authorization']) {
+    test('GitHub token replacement reaches the parent and returns $problem', () async {
+      const token = 'github_pat_SYNTHETIC_REPLACEMENT_1234567890';
+      const address = 'https://github.com/fixture/backup';
+      final initial = <String, dynamic>{
+        'address': address,
+        'busy': false,
+        'usable': true,
+        'signedIn': true,
+        'status': 'failed',
+        'problem': 'authorization',
+      };
+      final response = Completer<Map<String, dynamic>>();
+      var requests = 0;
+      dynamic arguments;
+      final window = ConfigurationWindows.open(
+        kind: 'github',
+        locale: 'en',
+        data: {'snapshot': initial},
+        isValid: () => true,
+        onAction: (method, value) async {
+          expect(method, 'connectToken');
+          requests++;
+          arguments = value;
+          return response.future;
+        },
+      );
+      await transport.until(() => transport.payload != null);
+      final controller = GitHubSettingsController(
+        initial: initial,
+        action: (method, value) => transport.fromChild(transport.session!, method, value),
+      );
+      try {
+        final connecting = controller.connectToken(token, address);
+        await Future<void>.delayed(Duration.zero);
+        expect(requests, 1);
+        expect(arguments, {'token': token, 'repository': address, 'initialize': false});
+        expect(controller.busy, isTrue);
+        response.complete({...initial, 'status': problem == null ? 'ready' : 'failed', 'problem': problem});
+        await connecting;
+        expect(controller.busy, isFalse);
+        expect(controller.signedIn, isTrue);
+        expect(controller.status.name, problem == null ? 'ready' : 'failed');
+        expect(controller.problem?.name, problem);
+      } finally {
+        if (!response.isCompleted) response.complete(initial);
+        controller.dispose();
+        await transport.fromChild(transport.session!, 'complete');
+        await window;
+      }
+    });
+  }
 
   test('normal close returns focus before completion but revoked close cannot do so', () async {
     final result = ConfigurationWindows.open(kind: 'name', locale: 'en', isValid: () => true);
